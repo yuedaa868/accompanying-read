@@ -33,6 +33,52 @@ Flutter 3.47 / Dart 3.13 · Material 3 · Android / iOS
 
 ---
 
+## 界面截图
+
+全部截图由 `tool/screenshots/capture_screens_test.dart` 用 Flutter 真实渲染导出（375×812 逻辑尺寸，2 倍图）。
+
+**阅读页**：顶栏三个入口（阅读设置 / 导入 / 设置），底部章节进度，右下角「伴」气泡。
+
+| 浅色 | 深色 | 英文界面 |
+| --- | --- | --- |
+| <img src="docs/screenshots/01-reader.png" width="220"> | <img src="docs/screenshots/03-reader-dark.png" width="220"> | <img src="docs/screenshots/14-reader-en.png" width="220"> |
+
+**人名轻提示**：单击正文人名，底部弹出 3 秒身份卡，只显示备注、不展开剧情。
+
+<img src="docs/screenshots/02-reader-tip.png" width="300">
+
+**伴读面板**（回顾 / 人物 / 目录三个标签，数据都按当前进度裁剪）：
+
+| 回顾 | 人物 | 目录 |
+| --- | --- | --- |
+| <img src="docs/screenshots/04-panel-recap.png" width="220"> | <img src="docs/screenshots/05-panel-people.png" width="220"> | <img src="docs/screenshots/06-panel-toc.png" width="220"> |
+
+**双击查读音 + 阅读设置**：
+
+| 读音卡（成语整词拼音） | 阅读设置（字号 / 主题） |
+| --- | --- |
+| <img src="docs/screenshots/07-pinyin.png" width="220"> | <img src="docs/screenshots/08-reader-settings.png" width="220"> |
+
+**导入小说**（本地 TXT / 粘贴，UTF-8 与 GBK 自动识别）：
+
+| 文件导入 | 粘贴正文 | 解析预览 |
+| --- | --- | --- |
+| <img src="docs/screenshots/09-import-file.png" width="220"> | <img src="docs/screenshots/10-import-paste.png" width="220"> | <img src="docs/screenshots/11-import-preview.png" width="220"> |
+
+**设置页**（语言 / 开关 / 模型配置 / 本地存储 / 清空）：
+
+| 上半部分 | 底部 |
+| --- | --- |
+| <img src="docs/screenshots/12-settings.png" width="220"> | <img src="docs/screenshots/13-settings-bottom.png" width="220"> |
+
+重新生成截图（Windows，需系统字体 `Deng.ttf`）：
+
+```bash
+flutter test tool/screenshots/capture_screens_test.dart
+```
+
+---
+
 ## 屏幕与形态
 
 **iOS 不允许第三方 App 绘制在其他 App 之上**，因此本产品的形态是：
@@ -86,6 +132,8 @@ lib/
     ├── companion_panel.dart   # 伴读面板：回顾 / 人物 / 目录
     └── pinyin_sheet.dart      # 读音卡
 ```
+
+另外 `tool/screenshots/capture_screens_test.dart` 负责导出 `docs/screenshots/` 下的界面截图。
 
 ---
 

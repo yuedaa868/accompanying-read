@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +30,10 @@ class Storage {
     _p = await SharedPreferences.getInstance();
     _db = await _openDb();
   }
+
+  /// 截图脚本用：测试环境没有 sqflite，只注入 Preferences 即可读设置页数据。
+  @visibleForTesting
+  static void debugSetPrefs(SharedPreferences p) => _p = p;
 
   static Future<Database> _openDb() async {
     final dir = await getDatabasesPath();
