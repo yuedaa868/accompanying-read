@@ -1,36 +1,39 @@
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:http/http.dart' as http;
+import 'package:fast_gbk/fast_gbk.dart';
 
 import '../models/models.dart';
 import 'book_parser.dart';
 
-/// 网址导入。真机无 CORS 限制，可直接抓取。
-/// 若目标站点有反爬（需 UA / Cookie / JS 渲染），应改为自建后端中转。
+/// 本地导入：粘贴文本 / TXT 文件。
+/// 去掉了网址抓取——上架审核（版权 5.2）与反爬都不可控，版权红线只留「用户自己的文件」。
 class BookFetcher {
-  static Future<Book> fetchUrl(String url, {String proxyPrefix = ''}) async {
-    final target = proxyPrefix.isEmpty ? url : '$proxyPrefix${Uri.encodeComponent(url)}';
-    final res = await http.get(
-      Uri.parse(target),
-      headers: {'User-Agent': 'Mozilla/5.0 (Margin Reader)'},
-    ).timeout(const Duration(seconds: 20));
+  /// 文件字节 → 解码：优先 UTF-8，失败回退 GBK，再兜底 latin1。
+  static String decodeBytes(List<int> bytes) {
+    try {
+      return utf8.decode(bytes, allowMalformed: false);
+    } on FormatException {
+      try {
+        return gbk.decode(bytes);
+      } catch (_) {
+        return latin1.decode(bytes, allowInvalid: true);
+      }
+    }
+  }
 
-    if (res.statusCode != 200) {
-      throw Exception('HTTP ${res.statusCode}');
+  /// 读取 TXT 文件（超时保护：过大文件直接报错提示，避免卡死 UI）
+  static Future<String> readTxt(File f) async {
+    final stat = await f.stat();
+    if (stat.size > 20 * 1024 * 1024) {
+      throw Exception('文件过大（> 20MB），请拆分后导入');
     }
-    final raw = _decode(res.bodyBytes);
-    final text = BookParser.fromHtml(raw);
-    if (text.trim().length < 50) {
-      throw Exception('正文过短，可能被反爬拦截');
+    final bytes = await f.readAsBytes();
+    final text = decodeBytes(bytes);
+    if (text.trim().isEmpty) {
+      throw Exception('文件里没有可读的正文');
     }
-    final host = Uri.parse(url).host;
-    final title = BookParser.titleFromHtml(raw, host);
-    return Book(
-      id: 'b${DateTime.now().millisecondsSinceEpoch}',
-      title: title,
-      chapters: BookParser.split(text, fallbackTitle: title),
-      addedAt: DateTime.now(),
-    );
+    return text;
   }
 
   static Book fromPastedText(String title, String text) => Book(
@@ -40,11 +43,5 @@ class BookFetcher {
         addedAt: DateTime.now(),
       );
 
-  static String _decode(List<int> bytes) {
-    try {
-      return utf8.decode(bytes);
-    } catch (_) {
-      return latin1.decode(bytes);
-    }
-  }
+  static Book fromText(String title, String text) => fromPastedText(title, text);
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -7,8 +8,9 @@ import 'package:sqflite/sqflite.dart';
 import '../models/models.dart';
 
 /// 存储分层：
-/// - SharedPreferences：进度、人物、偏好、模型配置（小、需同步读）
-/// - sqflite：章节正文（大，localStorage/Preferences 存不下长篇小说）
+/// - SharedPreferences：进度、人物、偏好（小、需同步读）
+/// - flutter_secure_storage：API Key 等敏感配置（Keychain / EncryptedSharedPreferences）
+/// - sqflite：章节正文（大，Preferences 存不下长篇小说）
 class Storage {
   Storage._();
 
@@ -16,9 +18,11 @@ class Storage {
   static const _kProgress = 'margin.progress';
   static const _kCast = 'margin.cast';
   static const _kPrefs = 'margin.prefs';
-  static const _kConfig = 'margin.config';
 
   static late SharedPreferences _p;
+  static const _sec = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
   static Database? _db;
 
   static Future<void> init() async {
@@ -126,27 +130,44 @@ class Storage {
   static Future<void> savePrefs(Prefs v) =>
       _p.setString(_kPrefs, jsonEncode(v.toMap()));
 
-  // ---------- 模型配置 ----------
-  static ModelConfig config() {
-    final s = _p.getString(_kConfig);
-    if (s == null) return const ModelConfig();
-    return ModelConfig.fromMap(jsonDecode(s) as Map<String, Object?>);
+  // ---------- 模型配置（Key 放安全存储，不进明文 Preferences） ----------
+  static Future<ModelConfig> config() async {
+    final base = await _sec.read(key: 'margin.baseUrl');
+    final key = await _sec.read(key: 'margin.apiKey');
+    final model = await _sec.read(key: 'margin.modelId');
+    const def = ModelConfig();
+    return ModelConfig(
+      baseUrl: base ?? def.baseUrl,
+      apiKey: key ?? '',
+      modelId: model ?? def.modelId,
+    );
   }
 
-  static Future<void> saveConfig(ModelConfig v) =>
-      _p.setString(_kConfig, jsonEncode(v.toMap()));
+  static Future<void> saveConfig(ModelConfig v) async {
+    await _sec.write(key: 'margin.baseUrl', value: v.baseUrl);
+    await _sec.write(key: 'margin.apiKey', value: v.apiKey);
+    await _sec.write(key: 'margin.modelId', value: v.modelId);
+  }
 
   // ---------- 清空 ----------
   static Future<void> clearAll() async {
     await _db!.delete('chapters');
-    for (final k in [_kBookMeta, _kProgress, _kCast, _kPrefs, _kConfig]) {
+    for (final k in [_kBookMeta, _kProgress, _kCast, _kPrefs]) {
       await _p.remove(k);
     }
+    await _sec.delete(key: 'margin.baseUrl');
+    await _sec.delete(key: 'margin.apiKey');
+    await _sec.delete(key: 'margin.modelId');
   }
 
-  static int prefsBytes() => (_p.getString(_kBookMeta)?.length ?? 0) +
-      (_p.getString(_kProgress)?.length ?? 0) +
-      (_p.getString(_kCast)?.length ?? 0) +
-      (_p.getString(_kPrefs)?.length ?? 0) +
-      (_p.getString(_kConfig)?.length ?? 0);
+  /// 偏好类数据实际占用字节数（按 UTF-8 计，之前按字符数统计不准）
+  static int prefsBytes() => [
+        _kBookMeta,
+        _kProgress,
+        _kCast,
+        _kPrefs,
+      ].fold<int>(
+        0,
+        (sum, k) => sum + utf8.encode(_p.getString(k) ?? '').length,
+      );
 }

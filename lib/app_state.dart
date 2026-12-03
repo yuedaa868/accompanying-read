@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'data/storage.dart';
@@ -15,6 +17,12 @@ class AppState extends ChangeNotifier {
   Prefs prefs = const Prefs();
   ModelConfig config = const ModelConfig();
 
+  /// 章内阅读进度 0..1，由阅读页滚动回调写入
+  double chapterFraction = 0;
+  Timer? _saveDebounce;
+
+  bool get hasBook => book != null && book!.chapters.isNotEmpty;
+
   int get chapterIndex {
     final n = book?.chapters.length ?? 0;
     if (n == 0) return 0;
@@ -27,33 +35,54 @@ class AppState extends ChangeNotifier {
     return b.chapters[chapterIndex];
   }
 
+  /// 全书进度：已读完的章 + 当前章内比例，避免「翻到下一章才增长」的粗粒度
+  int get overallPercent {
+    final n = book?.chapters.length ?? 0;
+    if (n == 0) return 0;
+    final v = (chapterIndex + chapterFraction) / n * 100;
+    return v.clamp(0, 100).round();
+  }
+
   int get daysSinceRead =>
       DateTime.now().difference(progress.at).inDays.clamp(0, 9999);
+
+  /// 是否隔了足够久，需要在打开时先给回顾
+  bool get needsRecap => daysSinceRead >= 3 && chapterIndex > 0;
 
   Future<void> init() async {
     progress = Storage.progress();
     cast = Storage.cast();
     prefs = Storage.prefs();
-    config = Storage.config();
+    config = await Storage.config();
 
     final meta = await Storage.bookMeta();
     if (meta != null) {
       book = await Storage.loadBook(meta['id'] as String);
     }
+
     if (book == null) {
       book = _demoBook();
       await Storage.saveBook(book!);
-      if (cast.isEmpty) {
-        cast = [
-          const CastMember(name: '沈青梧', chapter: 0),
-          const CastMember(name: '沈砚', chapter: 0),
-          const CastMember(name: '陆行舟', chapter: 2),
-        ];
-        await Storage.saveCast(cast);
-      }
-      progress = progress.copyWith(chapter: 2, percent: 62);
+    }
+
+    // 进度必须属于当前这本书，否则章节号会错位
+    if (progress.bookId != book!.id ||
+        progress.chapter >= book!.chapters.length) {
+      progress = ReadingProgress(
+        bookId: book!.id,
+        chapter: 0,
+        percent: 0,
+        at: progress.at,
+      );
       await Storage.saveProgress(progress);
     }
+
+    // 存储里没有人物但正文存在时，重新识别一次，避免首次导入后重装丢人物
+    if (cast.isEmpty) {
+      cast = _detectCast(book!);
+      await Storage.saveCast(cast);
+    }
+
     loading = false;
     notifyListeners();
   }
@@ -62,9 +91,12 @@ class AppState extends ChangeNotifier {
     final b = book;
     if (b == null || b.chapters.isEmpty) return;
     final i = index.clamp(0, b.chapters.length - 1);
+    chapterFraction = 0;
+    // 必须用新章节号直接算，不能用 overallPercent（它读的是旧 progress.chapter）
+    final pct = (i / b.chapters.length * 100).round();
     progress = progress.copyWith(
       chapter: i,
-      percent: ((i + 1) / b.chapters.length * 100).round(),
+      percent: pct,
       at: DateTime.now(),
     );
     await Storage.saveProgress(progress);
@@ -72,6 +104,24 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> step(int delta) => goChapter(chapterIndex + delta);
+
+  /// 阅读页滚动时调用，600ms 防抖落盘
+  void updateFraction(double f) {
+    final v = f.clamp(0.0, 1.0);
+    final next = chapterIndex + v;
+    final oldBucket = (chapterIndex + chapterFraction).floor();
+    chapterFraction = v;
+    if (next.floor() != oldBucket) notifyListeners();
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 600), () {
+      progress = progress.copyWith(
+        chapter: chapterIndex,
+        percent: overallPercent,
+        at: DateTime.now(),
+      );
+      Storage.saveProgress(progress);
+    });
+  }
 
   Future<void> addCast(String name) async {
     if (name.isEmpty || cast.any((c) => c.name == name)) return;
@@ -103,6 +153,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setThemeMode(String mode) async {
+    prefs = prefs.copyWith(themeMode: mode);
+    await Storage.savePrefs(prefs);
+    notifyListeners();
+  }
+
+  Future<void> setFontScale(double v) async {
+    prefs = prefs.copyWith(fontScale: v);
+    await Storage.savePrefs(prefs);
+    notifyListeners();
+  }
+
   Future<void> toggleAutoTip() async {
     prefs = prefs.copyWith(autoTip: !prefs.autoTip);
     await Storage.savePrefs(prefs);
@@ -126,23 +188,17 @@ class AppState extends ChangeNotifier {
     await Storage.saveBook(b);
     book = b;
 
-    final sample = b.chapters.take(6).map((c) => c.text).join(' ');
-    cast = CastDetector.detect(sample).map((c) {
-      return CastMember(
-        name: c.name,
-        chapter: CastDetector.firstChapter(b.chapters, c.name),
-        auto: true,
-      );
-    }).toList();
+    cast = _detectCast(b);
     await Storage.saveCast(cast);
 
     prefs = prefs.copyWith(seen: []);
     await Storage.savePrefs(prefs);
 
+    chapterFraction = 0;
     progress = ReadingProgress(
       bookId: b.id,
       chapter: 0,
-      percent: b.chapters.isEmpty ? 0 : (100 / b.chapters.length).round(),
+      percent: 0,
       at: DateTime.now(),
     );
     await Storage.saveProgress(progress);
@@ -150,9 +206,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> clearAll() async {
+    _saveDebounce?.cancel();
     await Storage.clearAll();
     book = _demoBook();
     cast = [];
+    chapterFraction = 0;
     prefs = prefs.copyWith(seen: [], autoTip: true);
     progress = ReadingProgress(
       bookId: book!.id,
@@ -167,9 +225,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _saveDebounce?.cancel();
+    super.dispose();
+  }
+
+  List<CastMember> _detectCast(Book b) {
+    final sample = b.chapters.take(6).map((c) => c.text).join(' ');
+    return CastDetector.detect(sample).map((c) {
+      return CastMember(
+        name: c.name,
+        chapter: CastDetector.firstChapter(b.chapters, c.name),
+        auto: true,
+      );
+    }).toList();
+  }
+
+  /// 示例书：标题带「示例」前缀，避免被误认为用户自己的内容
   Book _demoBook() => Book(
         id: 'demo',
-        title: '山海长歌',
+        title: '示例 · 山海长歌',
         addedAt: DateTime.now(),
         chapters: const [
           Chapter(

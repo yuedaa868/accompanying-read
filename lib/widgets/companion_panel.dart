@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../i18n.dart';
 
-/// 浮窗主面板：回顾 / 人物 / 讨论 / 目录 四个标签。
-/// 全部数据都按「当前阅读进度」裁剪，保证不剧透。
+/// 伴读主面板：回顾 / 人物 / 目录 三个标签。
+/// 全部数据按「当前阅读进度」裁剪，保证不剧透。
 class CompanionPanel extends StatefulWidget {
   final AppState app;
+  final int initialTab;
   final VoidCallback onImport;
 
-  const CompanionPanel({super.key, required this.app, required this.onImport});
+  const CompanionPanel({
+    super.key,
+    required this.app,
+    this.initialTab = 0,
+    required this.onImport,
+  });
 
   @override
   State<CompanionPanel> createState() => _CompanionPanelState();
@@ -17,8 +23,8 @@ class CompanionPanel extends StatefulWidget {
 
 class _CompanionPanelState extends State<CompanionPanel>
     with SingleTickerProviderStateMixin {
-  late final TabController _tab = TabController(length: 4, vsync: this);
-  bool locked = false;
+  late final TabController _tab =
+      TabController(length: 3, vsync: this, initialIndex: widget.initialTab);
 
   @override
   void dispose() {
@@ -57,7 +63,7 @@ class _CompanionPanelState extends State<CompanionPanel>
                     Navigator.of(context).pop();
                     widget.onImport();
                   },
-                  icon: const Icon(Icons.file_upload_outlined),
+                  icon: const Icon(Icons.file_open_outlined),
                 ),
               ],
             ),
@@ -67,7 +73,6 @@ class _CompanionPanelState extends State<CompanionPanel>
             tabs: [
               Tab(text: I18n.of(context, 'tab.recap')),
               Tab(text: I18n.of(context, 'tab.people')),
-              Tab(text: I18n.of(context, 'tab.chat')),
               Tab(text: I18n.of(context, 'tab.toc')),
             ],
           ),
@@ -77,9 +82,6 @@ class _CompanionPanelState extends State<CompanionPanel>
               children: [
                 _RecapTab(app: app),
                 _PeopleTab(app: app),
-                _ChatTab(app: app, locked: locked, onLockChanged: (v) {
-                  setState(() => locked = v);
-                }),
                 _TocTab(app: app, onImport: widget.onImport),
               ],
             ),
@@ -139,7 +141,7 @@ class _RecapTab extends StatelessWidget {
           margin: EdgeInsets.zero,
           child: ListTile(
             title: Text(prev.title),
-            subtitle: Text('${app.progress.percent}%'),
+            subtitle: Text('${app.overallPercent}%'),
           ),
         ),
         const SizedBox(height: 16),
@@ -240,9 +242,19 @@ class _PeopleTab extends StatelessWidget {
                               ? I18n.of(context, 'people.auto')
                               : I18n.of(context, 'people.first', {'n': '${c.chapter + 1}'})),
                     ),
-                    trailing: Text(
-                      I18n.of(context, 'people.first', {'n': '${c.chapter + 1}'}),
-                      style: Theme.of(context).textTheme.bodySmall,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          I18n.of(context, 'people.first', {'n': '${c.chapter + 1}'}),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        IconButton(
+                          tooltip: I18n.of(context, 'people.note'),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          onPressed: () => _editNote(context, c.name, c.note),
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -264,180 +276,47 @@ class _PeopleTab extends StatelessWidget {
           style: TextStyle(fontSize: 10, color: cs.onTertiaryContainer)),
     );
   }
-}
 
-/* ---------------- 讨论 ---------------- */
-
-class _ChatTab extends StatefulWidget {
-  final AppState app;
-  final bool locked;
-  final ValueChanged<bool> onLockChanged;
-
-  const _ChatTab({
-    required this.app,
-    required this.locked,
-    required this.onLockChanged,
-  });
-
-  @override
-  State<_ChatTab> createState() => _ChatTabState();
-}
-
-class _ChatTabState extends State<_ChatTab> {
-  final _controller = TextEditingController();
-  final List<String> _mine = [];
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final i = widget.app.chapterIndex;
-    final chapter = widget.app.chapter;
-
-    if (widget.locked) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.lock_outline, size: 32),
-              const SizedBox(height: 10),
-              Text(I18n.of(context, 'chat.lockTitle', {'n': '${i + 5}'}),
-                  style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 6),
-              Text(I18n.of(context, 'chat.lockDesc', {'n': '${i + 5}'}),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () => widget.onLockChanged(false),
-                child: Text(I18n.of(context, 'chat.back')),
-              ),
-            ],
+  /// 备注对话框：给人物一句话身份，如「女主」「A 的哥哥」
+  Future<void> _editNote(BuildContext context, String name, String note) async {
+    final controller = TextEditingController(text: note);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(I18n.of(ctx, 'people.noteTitle')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 3,
+          decoration: InputDecoration(
+            hintText: I18n.of(ctx, 'people.note'),
+            border: const OutlineInputBorder(),
           ),
         ),
-      );
-    }
-
-    final quote = (chapter?.text ?? '').split('\n').first;
-    final snippet = quote.length > 26 ? '${quote.substring(0, 26)}…' : quote;
-
-    return Column(
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '${I18n.of(context, 'chat.sub', {'n': '${i + 1}'})} · '
-                  '${I18n.of(context, 'chat.range', {'n': '${i + 1}'})}',
-                  style: const TextStyle(fontSize: 12, height: 1.6),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(I18n.of(context, 'chat.notice'),
-                  style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 10),
-              _post(context, '林间有声', '「$snippet」这句你怎么理解？'),
-              _post(context, '青苔', '这个人物在这里的反应有点反常，比起生气更像心虚。'),
-              for (final m in _mine) _post(context, '我', m),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => widget.onLockChanged(true),
-                child: Text(I18n.of(context, 'chat.lock')),
-              ),
-            ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(I18n.of(ctx, 'import.cancel')),
           ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    decoration: InputDecoration(
-                      hintText: I18n.of(context, 'chat.hint'),
-                      filled: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        borderSide: BorderSide.none,
-                      ),
-                      isDense: true,
-                    ),
-                    onSubmitted: (_) => _send(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _send,
-                  icon: const Icon(Icons.send),
-                  tooltip: I18n.of(context, 'chat.post'),
-                ),
-              ],
-            ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: Text(I18n.of(ctx, 'people.noteSave')),
           ),
-        ),
-      ],
-    );
-  }
-
-  void _send() {
-    final text = _controller.text.trim();
-    if (text.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(I18n.of(context, 'chat.empty'))));
-      return;
-    }
-    setState(() {
-      _mine.add(text);
-      _controller.clear();
-    });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(I18n.of(context, 'chat.posted'))));
-  }
-
-  Widget _post(BuildContext context, String name, String text) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 12,
-                  backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-                  child: Text(name.substring(0, 1),
-                      style: const TextStyle(fontSize: 11)),
-                ),
-                const SizedBox(width: 8),
-                Text(name, style: Theme.of(context).textTheme.labelLarge),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(text, style: const TextStyle(fontSize: 13, height: 1.5)),
-          ],
-        ),
+        ],
       ),
     );
+    if (result != null) {
+      await app.updateCastNote(name, result);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(result.isEmpty
+                ? I18n.of(context, 'people.auto')
+                : '$name · $result'),
+          ));
+      }
+    }
   }
 }
 
@@ -468,7 +347,7 @@ class _TocTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Text(I18n.of(context, 'toc.progress', {'p': '${app.progress.percent}'}),
+        Text(I18n.of(context, 'toc.progress', {'p': '${app.overallPercent}'}),
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 10),
         for (var k = 0; k < book.chapters.length; k++)

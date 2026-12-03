@@ -1,4 +1,8 @@
+import 'dart:convert';
+
+import 'package:fast_gbk/fast_gbk.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:margin_reader/services/book_fetcher.dart';
 import 'package:margin_reader/services/book_parser.dart';
 
 void main() {
@@ -23,6 +27,18 @@ void main() {
       for (var i = 0; i < chapters.length; i++) {
         expect(chapters[i].index, i);
       }
+    });
+  });
+
+  group('BookFetcher.decodeBytes', () {
+    test('UTF-8 正常解码', () {
+      final bytes = utf8.encode('第一章 测试正文');
+      expect(BookFetcher.decodeBytes(bytes), '第一章 测试正文');
+    });
+
+    test('GBK 回退解码', () {
+      final bytes = gbk.encode('第一章 中文正文');
+      expect(BookFetcher.decodeBytes(bytes), '第一章 中文正文');
     });
   });
 }

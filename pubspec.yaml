@@ -13,12 +13,15 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.0
+  flutter_secure_storage: ^9.2.2
   sqflite: ^2.3.0
   path: ^1.9.0
-  http: ^1.2.0
+  path_provider: ^2.1.4
   pinyin: ^3.0.0
   flutter_tts: ^4.0.0
   html: ^0.15.4
+  file_picker: ^8.0.0
+  fast_gbk: ^1.0.0
 
 dev_dependencies:
   flutter_test:

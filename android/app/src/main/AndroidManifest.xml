@@ -1,9 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 网址导入需要联网；release 包不会自动带 INTERNET，必须显式声明 -->
-    <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- 若要升级为覆盖其他 App 的系统级浮窗，再打开下面这条并配合引导页申请权限：
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-    -->
+    <!-- 仅本地导入，App 不联网，因此不申请 INTERNET 权限（上架隐私更友好）。
+         运行时权限（如悬浮窗）一律走系统弹窗申请，不用 devicesAdmin 等敏感权限。 -->
     <application
         android:label="伴读"
         android:name="${applicationName}"

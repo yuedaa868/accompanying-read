@@ -53,6 +53,11 @@ class _MarginAppState extends State<MarginApp> {
       title: 'Margin',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      themeMode: switch (_app.prefs.themeMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
       locale: Locale(_app.prefs.lang),
       supportedLocales: const [Locale('zh'), Locale('en')],
       localizationsDelegates: const [

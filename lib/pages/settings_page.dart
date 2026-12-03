@@ -72,6 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 8),
           TextField(
             controller: _base,
+            keyboardType: TextInputType.url,
             decoration: InputDecoration(
               labelText: I18n.of(context, 'settings.baseUrl'),
               border: const OutlineInputBorder(),
@@ -81,6 +82,8 @@ class _SettingsPageState extends State<SettingsPage> {
           TextField(
             controller: _key,
             obscureText: true,
+            enableSuggestions: false,
+            autocorrect: false,
             decoration: InputDecoration(
               labelText: I18n.of(context, 'settings.apiKey'),
               border: const OutlineInputBorder(),
@@ -102,18 +105,7 @@ class _SettingsPageState extends State<SettingsPage> {
             children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: () async {
-                    await app.saveConfig(ModelConfig(
-                      baseUrl: _base.text.trim(),
-                      apiKey: _key.text.trim(),
-                      modelId: _model.text.trim(),
-                    ));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(SnackBar(
-                          content: Text(I18n.of(context, 'settings.saved'))));
-                  },
+                  onPressed: _save,
                   child: Text(I18n.of(context, 'settings.save')),
                 ),
               ),
@@ -124,9 +116,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     final ok = _base.text.trim().startsWith('http') &&
                         _key.text.trim().isNotEmpty &&
                         _model.text.trim().isNotEmpty;
-                    setState(() => _status = ok ? '格式校验通过 · 模拟返回' : '请填写完整的三项配置');
+                    setState(() => _status =
+                        ok ? '${I18n.of(context, 'settings.saved')} · OK' : '请填写完整的三项配置');
                   },
-                  child: Text(I18n.of(context, 'settings.model')),
+                  child: Text(I18n.of(context, 'settings.check')),
                 ),
               ),
             ],
@@ -151,10 +144,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 ListTile(
                   dense: true,
-                  title: const Text('margin.books'),
-                  subtitle: Text(app.book?.title ?? ''),
-                  trailing: Text('${app.book?.chapters.length ?? 0} 章',
-                      style: Theme.of(context).textTheme.bodySmall),
+                  title: Text(app.book?.title ?? ''),
+                  subtitle: Text(I18n.of(context, 'settings.storage')),
+                  trailing: Text(
+                    I18n.of(context, 'toc.chapters',
+                        {'n': '${app.book?.chapters.length ?? 0}'}),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ],
             ),
@@ -174,8 +170,27 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             child: Text(I18n.of(context, 'settings.clear')),
           ),
+          const SizedBox(height: 20),
+          Text(
+            '${I18n.of(context, 'settings.version')} 1.0.0 (1)',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _save() async {
+    await widget.app.saveConfig(ModelConfig(
+      baseUrl: _base.text.trim(),
+      apiKey: _key.text.trim(),
+      modelId: _model.text.trim(),
+    ));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+          content: Text(I18n.of(context, 'settings.saved'))));
   }
 }

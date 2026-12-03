@@ -130,28 +130,53 @@ class Prefs {
   final bool speak;
   final List<String> seen;
 
+  /// 正文字号倍率：0.85 / 1.0 / 1.15 / 1.3
+  final double fontScale;
+
+  /// 主题：system / light / dark
+  final String themeMode;
+
   const Prefs({
     this.lang = 'zh',
     this.autoTip = true,
     this.speak = false,
     this.seen = const [],
+    this.fontScale = 1.0,
+    this.themeMode = 'system',
   });
 
-  Prefs copyWith({String? lang, bool? autoTip, bool? speak, List<String>? seen}) =>
+  Prefs copyWith({
+    String? lang,
+    bool? autoTip,
+    bool? speak,
+    List<String>? seen,
+    double? fontScale,
+    String? themeMode,
+  }) =>
       Prefs(
         lang: lang ?? this.lang,
         autoTip: autoTip ?? this.autoTip,
         speak: speak ?? this.speak,
         seen: seen ?? this.seen,
+        fontScale: fontScale ?? this.fontScale,
+        themeMode: themeMode ?? this.themeMode,
       );
 
-  Map<String, Object?> toMap() =>
-      {'lang': lang, 'autoTip': autoTip, 'speak': speak, 'seen': seen};
+  Map<String, Object?> toMap() => {
+        'lang': lang,
+        'autoTip': autoTip,
+        'speak': speak,
+        'seen': seen,
+        'fontScale': fontScale,
+        'themeMode': themeMode,
+      };
 
   factory Prefs.fromMap(Map<String, Object?> m) => Prefs(
         lang: (m['lang'] as String?) ?? 'zh',
         autoTip: (m['autoTip'] as bool?) ?? true,
         speak: (m['speak'] as bool?) ?? false,
         seen: ((m['seen'] as List?) ?? const []).cast<String>(),
+        fontScale: (m['fontScale'] as num?)?.toDouble() ?? 1.0,
+        themeMode: (m['themeMode'] as String?) ?? 'system',
       );
 }
