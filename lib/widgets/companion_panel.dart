@@ -161,7 +161,7 @@ class _RecapTab extends StatelessWidget {
         const SizedBox(height: 20),
         FilledButton(
           onPressed: () {
-            app.step(1);
+            // 「继续阅读」= 回到当前章，不能 step(+1) 白跳一章
             Navigator.of(context).pop();
           },
           child: Text(I18n.of(context, 'recap.continue')),
